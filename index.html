@@ -174,7 +174,7 @@
     atualizarIndicador();
     try {
       const envio = Object.assign({}, item); delete envio.conflito; delete envio.hora;
-      const r = await api({ acao: 'salvar', dados: JSON.stringify(envio) }, 45000);
+      const r = await api({ acao: 'salvar', dados: JSON.stringify(envio) }, 90000);
       enviando = null; falhas = 0; ultimoErro = '';
       if (r.contagem) contMap.set(semZeros(r.codigo || item.codigo), r.contagem);
       if (r.conflito) {
@@ -198,7 +198,7 @@
   function esperarEnvio(maxMs) {
     return new Promise(res => {
       const t0 = Date.now();
-      (function ver() { if (!enviando || Date.now() - t0 > (maxMs || 45000)) res(); else setTimeout(ver, 300); })();
+      (function ver() { if (!enviando || Date.now() - t0 > (maxMs || 90000)) res(); else setTimeout(ver, 300); })();
     });
   }
 
@@ -659,8 +659,8 @@
   setTimeout(mostrarConflitos, 300);
   carregarCatalogo(false);
   sincronizarContagens(true);
-  setInterval(() => sincronizarContagens(false), 20000);     // novidades a cada 20 s
-  setInterval(() => sincronizarContagens(true), 120000);     // cópia completa a cada 2 min
+  setInterval(() => sincronizarContagens(false), 60000);     // novidades a cada 1 min
+  setInterval(() => sincronizarContagens(true), 300000);     // cópia completa a cada 5 min
   setInterval(() => carregarCatalogo(false), 10 * 60000);   // renova a lista se tiver mais de 2 h
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { sincronizarContagens(true); if (usuario) carregarUltimos(); } });
 </script>
