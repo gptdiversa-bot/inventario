@@ -77,6 +77,7 @@
   <!-- Etapa 2: produto + quantidade -->
   <div class="card hide" id="etapaQtd">
     <p class="prod-desc" id="pDesc"></p>
+    <div class="meta hide" id="pDesc2" style="margin:-4px 0 6px; font-weight:600"></div>
     <div class="meta">Código: <b id="pCod"></b></div>
     <div class="meta hide" id="pOrigLinha">Cód. original: <b id="pOrig"></b></div>
     <label style="margin-top:12px" for="loc">Localização</label>
@@ -266,7 +267,7 @@
   function montarCatalogo(c) {
     catMap = new Map(); origMap = new Map();
     for (const it of c.itens) {
-      const reg = { codigo: it[0], descricao: it[1], localizacao: it[2], original: it[4] || '' };
+      const reg = { codigo: it[0], descricao: it[1], localizacao: it[2], original: it[4] || '', descricao2: it[5] || '' };
       catMap.set(semZeros(it[0]), reg);
       if (it[3]) catMap.set(semZeros(it[3]), reg);
       if (it[4]) {
@@ -277,10 +278,10 @@
   }
 
   async function carregarCatalogo(forcar) {
-    let salvo = lerJSON('inv_cat2', null);
+    let salvo = lerJSON('inv_cat3', null);
     if (!(salvo && salvo.itens && salvo.itens.length)) salvo = null;
     if (!salvo) {   // lista da versão anterior do app: usa enquanto não baixa a nova
-      const velho = lerJSON('inv_cat', null);
+      const velho = lerJSON('inv_cat2', null) || lerJSON('inv_cat', null);
       if (velho && velho.itens && velho.itens.length) salvo = { gerado: 0, itens: velho.itens };
     }
     if (!forcar && salvo && Date.now() - salvo.gerado < 2 * 3600 * 1000) { montarCatalogo(salvo); return; }
@@ -291,7 +292,7 @@
       const c = await api({ acao: 'catalogo' }, 120000);
       if (!c.itens || !c.itens.length) throw new Error('lista de produtos vazia na planilha');   // não troca a lista boa por uma vazia
       montarCatalogo(c);
-      gravarJSON('inv_cat2', c);
+      gravarJSON('inv_cat3', c);
       st.classList.add('hide');
       if (forcar) toast('Lista atualizada: ' + c.itens.length + ' produtos');
     } catch (e) {
@@ -327,7 +328,7 @@
     }
     const c = contMap.get(semZeros(p ? p.codigo : cod)) || null;
     return {
-      encontrado: !!p, codigo: p ? p.codigo : cod, descricao: p ? p.descricao : '', original: p ? p.original : '',
+      encontrado: !!p, codigo: p ? p.codigo : cod, descricao: p ? p.descricao : '', original: p ? p.original : '', descricao2: p ? p.descricao2 : '',
       localizacao: (c && c.localizacao) ? c.localizacao : (p ? p.localizacao : ''),
       localSistema: p ? p.localizacao : '', saldo: null, contagem: c
     };
@@ -389,7 +390,7 @@
       modal(`<h2>Escolha o produto</h2>
         <p>O código <b>${esc(r.codigoDigitado)}</b> corresponde a <b>${r.multiplos.length}</b> produtos:</p>
         <div class="lista-fila">${r.multiplos.map((p, i) => `<button class="btn btn-sec" style="text-align:left" onclick="escolherDaLista(${i})">
-          ${esc(p.descricao)}<br><small class="meta">${p.interno ? '<b>código interno</b> ' : ''}${esc(p.codigo)}${p.original && !p.interno ? ' · orig. ' + esc(p.original) : ''}${p.localizacao ? ' · ' + esc(p.localizacao) : ''}</small></button>`).join('')}</div>
+          ${esc(p.descricao)}${p.descricao2 ? ' – ' + esc(p.descricao2) : ''}<br><small class="meta">${p.interno ? '<b>código interno</b> ' : ''}${esc(p.codigo)}${p.original && !p.interno ? ' · orig. ' + esc(p.original) : ''}${p.localizacao ? ' · ' + esc(p.localizacao) : ''}</small></button>`).join('')}</div>
         <button class="btn btn-sec" onclick="fecharModal(); cancelar();">Cancelar</button>`);
       return;
     }
@@ -442,6 +443,8 @@
     $('etapaCodigo').classList.add('hide');
     $('etapaQtd').classList.remove('hide');
     $('pDesc').textContent = atual.descricao || '(sem descrição – será preenchida pela planilha)';
+    $('pDesc2').textContent = atual.descricao2 || '';
+    $('pDesc2').classList.toggle('hide', !atual.descricao2);
     $('pCod').textContent = atual.codigo;
     $('pOrig').textContent = atual.original || '';
     $('pOrigLinha').classList.toggle('hide', !atual.original);
