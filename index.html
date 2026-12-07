@@ -59,6 +59,7 @@
   </div>
 </header>
 <div id="statusLista" class="meta hide" style="padding:8px 16px; background:#e8f0fe;"></div>
+<div id="avisoPend" class="hide" onclick="mostrarFila()" style="padding:10px 16px; background:#c5221f; color:#fff; font-weight:700; font-size:15px;"></div>
 
 <main>
   <div id="reader"></div>
@@ -139,6 +140,7 @@
   /* ---------- Fila de envio ----------
      Cada lançamento é gravado primeiro neste celular e só sai da fila quando a planilha confirma.
      Cada um tem um ID único: se a resposta se perder e ele for reenviado, a planilha não grava de novo. */
+  try { localStorage.removeItem('inv_cat'); localStorage.removeItem('inv_cat2'); } catch (e) {}   // listas de versões antigas
   let fila = lerJSON('inv_fila', []);
   let enviando = null, falhas = 0, timerFila = null, ultimoErro = '';
 
@@ -148,7 +150,11 @@
   }
 
   function salvarFila() {
-    const ok = gravarJSON('inv_fila', fila);
+    let ok = gravarJSON('inv_fila', fila);
+    if (!ok) {   // sem espaço: libera a lista de produtos guardada (ela continua na memória) e tenta de novo
+      try { localStorage.removeItem('inv_cat3'); } catch (e) {}
+      ok = gravarJSON('inv_fila', fila);
+    }
     if (!ok && !avisouArmazenamento) {
       avisouArmazenamento = true;
       modal(`<h2>⚠️ Atenção</h2><p>Este navegador não está deixando guardar dados no celular.
@@ -206,11 +212,37 @@
 
   function atualizarIndicador() {
     const b = $('btnFila'), n = fila.length;
+    atualizarAviso();
     if (!n) { b.className = 'fila hide'; return; }
     const nconf = fila.filter(i => i.conflito).length;
     b.className = 'fila' + (nconf || falhas ? ' erro' : '');
     b.textContent = (nconf ? '⚠️ ' : falhas ? '📵 ' : '⏳ ') + n;
   }
+
+  // Faixa vermelha quando há lançamento guardado há mais de 20 s sem ir para a planilha.
+  function atualizarAviso() {
+    const av = $('avisoPend');
+    const velhos = fila.filter(i => i.conflito || Date.now() - (i.hora || 0) > 20000).length;
+    if (!velhos) { av.classList.add('hide'); return; }
+    const nconf = fila.filter(i => i.conflito).length;
+    av.textContent = nconf
+      ? '⚠️ ' + nconf + ' lançamento(s) aguardando sua decisão – toque aqui'
+      : '📵 ' + velhos + ' lançamento(s) ainda NÃO enviados – não feche o app (toque para ver)';
+    av.classList.remove('hide');
+  }
+  setInterval(atualizarAviso, 5000);
+
+  // Ao sair do app (trocar de app, bloquear a tela, fechar) com pendentes: dispara o envio pelo
+  // próprio navegador, que completa mesmo com a página fechada. A planilha ignora repetidos (ID).
+  function enviarAoSair() {
+    for (const item of fila) {
+      if (item.conflito) continue;
+      const envio = Object.assign({}, item); delete envio.conflito; delete envio.hora;
+      try { fetch(API + '?' + new URLSearchParams({ acao: 'salvar', dados: JSON.stringify(envio) }), { keepalive: true, mode: 'no-cors' }); } catch (e) {}
+    }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden && fila.length) enviarAoSair(); });
+  window.addEventListener('pagehide', () => { if (fila.length) enviarAoSair(); });
 
   function mostrarFila() {
     const linhas = fila.map(i => `<div class="ult"><span>${esc(i.descricao || i.codigo)}<br>
@@ -280,10 +312,6 @@
   async function carregarCatalogo(forcar) {
     let salvo = lerJSON('inv_cat3', null);
     if (!(salvo && salvo.itens && salvo.itens.length)) salvo = null;
-    if (!salvo) {   // lista da versão anterior do app: usa enquanto não baixa a nova
-      const velho = lerJSON('inv_cat2', null) || lerJSON('inv_cat', null);
-      if (velho && velho.itens && velho.itens.length) salvo = { gerado: 0, itens: velho.itens };
-    }
     if (!forcar && salvo && Date.now() - salvo.gerado < 2 * 3600 * 1000) { montarCatalogo(salvo); return; }
     const st = $('statusLista');
     if (salvo && !catMap.size) montarCatalogo(salvo);   // usa a lista anterior enquanto baixa a nova
